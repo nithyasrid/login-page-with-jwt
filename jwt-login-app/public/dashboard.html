@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<!--
+  public/dashboard.html — THE PROTECTED DASHBOARD PAGE
+  =====================================================
+  This page is shown AFTER successful login.
+  
+  On load, it:
+    1. Calls /api/dashboard/data (a protected route)
+    2. If the request succeeds → shows user data
+    3. If the request fails (no token) → redirects to login
+  
+  This is the "protected page" pattern in web apps.
+  =====================================================
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard — SecureApp</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --bg-deep:      #0a0e1a;
+      --bg-nav:       #0d1323;
+      --bg-card:      #111827;
+      --bg-card-alt:  #0f1824;
+      --bg-input:     #1a2236;
+      --border:       #1e2d45;
+      --accent:       #3b82f6;
+      --accent-dim:   rgba(59, 130, 246, 0.12);
+      --accent-glow:  rgba(59, 130, 246, 0.2);
+      --text-primary: #e2e8f0;
+      --text-muted:   #64748b;
+      --text-sub:     #94a3b8;
+      --success:      #10b981;
+      --success-dim:  rgba(16, 185, 129, 0.1);
+      --warning:      #f59e0b;
+      --mono:         'JetBrains Mono', monospace;
+      --sans:         'Inter', sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--sans);
+      background-color: var(--bg-deep);
+      color: var(--text-primary);
+      min-height: 100vh;
+      /* Grid pattern background */
+      background-image:
+        linear-gradient(rgba(59,130,246,0.02) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(59,130,246,0.02) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+
+    /* =====================================================
+       TOP NAVIGATION BAR
+    ===================================================== */
+    .navbar {
+      background: var(--bg-nav);
+      border-bottom: 1px solid var(--border);
+      padding: 0 32px;
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      /* backdrop-filter creates a frosted glass effect */
+      backdrop-filter: blur(8px);
+    }
+
+    .nav-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 15px;
+    }
+
+    .nav-brand .icon {
+      font-size: 18px;
+    }
+
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* Small chip showing "logged in as..." */
+    .user-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      font-size: 13px;
+      color: var(--text-sub);
+    }
+
+    .user-chip .avatar {
+      width: 22px;
+      height: 22px;
+      background: linear-gradient(135deg, #1d4ed8, #3b82f6);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      color: white;
+      font-weight: 700;
+    }
+
+    /* Logout button */
+    .btn-logout {
+      padding: 7px 16px;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text-muted);
+      font-size: 13px;
+      font-family: var(--sans);
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-logout:hover {
+      border-color: #ef4444;
+      color: #ef4444;
+      background: rgba(239, 68, 68, 0.06);
+    }
+
+    /* =====================================================
+       MAIN CONTENT AREA
+    ===================================================== */
+    .main {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 36px 24px;
+    }
+
+    /* Page header: greeting + description */
+    .page-header {
+      margin-bottom: 32px;
+    }
+
+    .page-header .eyebrow {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      margin-bottom: 8px;
+    }
+
+    .page-header h1 {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+    }
+
+    .page-header p {
+      font-size: 14px;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
+    /* =====================================================
+       JWT INFO BANNER — Educational callout
+    ===================================================== */
+    .jwt-banner {
+      background: var(--accent-dim);
+      border: 1px solid rgba(59, 130, 246, 0.2);
+      border-radius: 12px;
+      padding: 16px 20px;
+      margin-bottom: 28px;
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+    }
+
+    .jwt-banner .icon {
+      font-size: 20px;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .jwt-banner-content h3 {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+
+    .jwt-banner-content p {
+      font-size: 12px;
+      color: var(--text-sub);
+      line-height: 1.6;
+    }
+
+    .jwt-banner-content code {
+      font-family: var(--mono);
+      background: rgba(59,130,246,0.15);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 11px;
+      color: #93c5fd;
+    }
+
+    /* =====================================================
+       STATS GRID — Row of 4 metric cards
+    ===================================================== */
+    .stats-grid {
+      display: grid;
+      /* auto-fill: create as many columns as fit with min 180px each */
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      transition: border-color 0.2s, transform 0.2s;
+    }
+
+    .stat-card:hover {
+      border-color: rgba(59,130,246,0.3);
+      transform: translateY(-2px);
+    }
+
+    .stat-icon {
+      font-size: 22px;
+      margin-bottom: 12px;
+      display: block;
+    }
+
+    .stat-value {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -1px;
+      line-height: 1;
+      margin-bottom: 4px;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    /* =====================================================
+       BOTTOM TWO-COLUMN LAYOUT
+    ===================================================== */
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    /* On smaller screens, stack them vertically */
+    @media (max-width: 700px) {
+      .two-col { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px;
+    }
+
+    .panel-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-sub);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Activity feed */
+    .activity-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+
+    .activity-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .activity-item:last-child {
+      border-bottom: none;
+    }
+
+    .activity-icon {
+      width: 32px;
+      height: 32px;
+      background: var(--bg-input);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+
+    .activity-info .action {
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .activity-info .time {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      font-family: var(--mono);
+    }
+
+    /* Profile/account panel */
+    .profile-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+
+    .profile-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+
+    .profile-row:last-child {
+      border-bottom: none;
+    }
+
+    .profile-row .key {
+      color: var(--text-muted);
+    }
+
+    .profile-row .val {
+      font-weight: 500;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    .badge {
+      padding: 3px 8px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .badge.green {
+      background: var(--success-dim);
+      color: var(--success);
+    }
+
+    /* Loading skeleton shown while fetching data */
+    .loading-state {
+      text-align: center;
+      padding: 60px 20px;
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    .spinner {
+      display: inline-block;
+      width: 20px;
+      height: 20px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      /* CSS animation: spin 360deg in 0.7s, repeat forever */
+      animation: spin 0.7s linear infinite;
+      margin-bottom: 10px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    #dashboard-content {
+      display: none; /* Hidden until data loads */
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- ============================
+       TOP NAVIGATION BAR
+  ============================ -->
+  <nav class="navbar">
+    <div class="nav-brand">
+      <span class="icon">🔐</span>
+      SecureApp
+    </div>
+    <div class="nav-right">
+      <!-- This chip gets populated by JavaScript below -->
+      <div class="user-chip">
+        <div class="avatar" id="user-avatar">?</div>
+        <span id="user-chip-name">Loading…</span>
+      </div>
+      <!-- Clicking this calls the logout() function -->
+      <button class="btn-logout" onclick="logout()">
+        <span>↩</span> Sign out
+      </button>
+    </div>
+  </nav>
+
+  <!-- ============================
+       MAIN DASHBOARD AREA
+  ============================ -->
+  <main class="main">
+
+    <!-- Loading spinner shown until data arrives -->
+    <div class="loading-state" id="loading-state">
+      <div class="spinner"></div>
+      <div>Verifying your session…</div>
+    </div>
+
+    <!-- Dashboard content — hidden until data loads -->
+    <div id="dashboard-content">
+
+      <!-- Page Header -->
+      <div class="page-header">
+        <div class="eyebrow">// secure session</div>
+        <h1 id="welcome-heading">Welcome back, —</h1>
+        <p>You're authenticated via JWT. Your session expires in 1 hour.</p>
+      </div>
+
+      <!-- Educational JWT Banner -->
+      <div class="jwt-banner">
+        <div class="icon">💡</div>
+        <div class="jwt-banner-content">
+          <h3>How did you get here?</h3>
+          <p>
+            When you logged in, the server created a <code>JWT token</code> and stored it in an
+            <code>httpOnly cookie</code>. Every time your browser requests this page,
+            it automatically sends the cookie. The server's <code>verifyToken</code> middleware
+            checked the token — if valid, you see this dashboard!
+          </p>
+        </div>
+      </div>
+
+      <!-- Stats Cards -->
+      <div class="stats-grid" id="stats-grid">
+        <!-- Populated by JavaScript -->
+      </div>
+
+      <!-- Bottom Panels -->
+      <div class="two-col">
+
+        <!-- Activity Feed -->
+        <div class="panel">
+          <div class="panel-title">⚡ Recent Activity</div>
+          <ul class="activity-list" id="activity-list">
+            <!-- Populated by JavaScript -->
+          </ul>
+        </div>
+
+        <!-- Account Info -->
+        <div class="panel">
+          <div class="panel-title">👤 Account Details</div>
+          <div class="profile-rows" id="profile-rows">
+            <!-- Populated by JavaScript -->
+          </div>
+        </div>
+
+      </div>
+    </div><!-- /#dashboard-content -->
+
+  </main>
+
+
+  <!-- ================================================================
+       JAVASCRIPT — Dashboard logic
+       
+       This runs in the BROWSER after the page loads.
+  ================================================================ -->
+  <script>
+
+    // ============================================================
+    // loadDashboard() — Fetch data from the protected API
+    // ============================================================
+    // This is the key function. It:
+    //   1. Sends a GET request to /api/dashboard/data
+    //   2. The browser automatically sends the cookie with the request
+    //   3. The server's verifyToken middleware checks the cookie
+    //   4. If valid: returns data → we display it
+    //   5. If invalid: returns error → we redirect to login
+    async function loadDashboard() {
+      try {
+        // fetch with credentials: 'include' means "send cookies too"
+        const response = await fetch('/api/dashboard/data', {
+          method: 'GET',
+          credentials: 'include'  // CRITICAL: sends the token cookie
+        });
+
+        // If the server returned 401 (unauthorized) or 403 (forbidden),
+        // the token is missing or invalid. Send user back to login.
+        if (response.status === 401 || response.status === 403) {
+          window.location.href = '/';
+          return;
+        }
+
+        // Parse the JSON response
+        const result = await response.json();
+
+        if (result.success) {
+          // We got data! Now render it on the page.
+          renderDashboard(result.data);
+        } else {
+          window.location.href = '/';
+        }
+
+      } catch (error) {
+        // Network/server error
+        console.error('Dashboard load error:', error);
+        window.location.href = '/';
+      }
+    }
+
+    // ============================================================
+    // renderDashboard() — Put data into the HTML
+    // ============================================================
+    function renderDashboard(data) {
+      const { user, stats, recentActivity } = data;
+
+      // --- Update the navigation bar chip ---
+      document.getElementById('user-avatar').textContent =
+        user.name.charAt(0).toUpperCase(); // First letter of name
+      document.getElementById('user-chip-name').textContent = user.name;
+
+      // --- Update the welcome heading ---
+      document.getElementById('welcome-heading').textContent =
+        `Welcome back, ${user.name}`;
+
+      // --- Build the stats cards ---
+      const statsConfig = [
+        { icon: '✅', value: stats.projectsCompleted, label: 'Projects Done' },
+        { icon: '📋', value: stats.tasksThisWeek,     label: 'Tasks This Week' },
+        { icon: '⏱️',  value: `${stats.hoursLogged}h`, label: 'Hours Logged' },
+        { icon: '👥', value: stats.teamMembers,        label: 'Team Members' }
+      ];
+
+      // document.getElementById() finds an element by its id attribute
+      const statsGrid = document.getElementById('stats-grid');
+
+      // .map() loops over the array and returns a new array of HTML strings
+      // .join('') combines all strings into one big string
+      statsGrid.innerHTML = statsConfig.map(s => `
+        <div class="stat-card">
+          <span class="stat-icon">${s.icon}</span>
+          <div class="stat-value">${s.value}</div>
+          <div class="stat-label">${s.label}</div>
+        </div>
+      `).join('');
+
+      // --- Build the activity list ---
+      const activityList = document.getElementById('activity-list');
+      activityList.innerHTML = recentActivity.map(a => `
+        <li class="activity-item">
+          <div class="activity-icon">${a.icon}</div>
+          <div class="activity-info">
+            <div class="action">${a.action}</div>
+            <div class="time">${a.time}</div>
+          </div>
+        </li>
+      `).join('');
+
+      // --- Build the profile rows ---
+      const profileRows = document.getElementById('profile-rows');
+      profileRows.innerHTML = `
+        <div class="profile-row">
+          <span class="key">Full Name</span>
+          <span class="val">${user.name}</span>
+        </div>
+        <div class="profile-row">
+          <span class="key">Email</span>
+          <span class="val">${user.email}</span>
+        </div>
+        <div class="profile-row">
+          <span class="key">User ID</span>
+          <span class="val">#${user.id}</span>
+        </div>
+        <div class="profile-row">
+          <span class="key">Member Since</span>
+          <span class="val">${user.memberSince}</span>
+        </div>
+        <div class="profile-row">
+          <span class="key">Plan</span>
+          <span class="val"><span class="badge green">${user.plan}</span></span>
+        </div>
+        <div class="profile-row">
+          <span class="key">Auth Method</span>
+          <span class="val">JWT / httpOnly Cookie</span>
+        </div>
+        <div class="profile-row">
+          <span class="key">Session Status</span>
+          <span class="val"><span class="badge green">● Active</span></span>
+        </div>
+      `;
+
+      // --- Hide loading spinner, show dashboard ---
+      document.getElementById('loading-state').style.display = 'none';
+      document.getElementById('dashboard-content').style.display = 'block';
+    }
+
+    // ============================================================
+    // logout() — Call the logout endpoint and redirect
+    // ============================================================
+    async function logout() {
+      try {
+        // Tell the server to clear the cookie
+        await fetch('/api/auth/logout', {
+          method: 'POST',
+          credentials: 'include'
+        });
+      } catch (e) {
+        // Even if the fetch fails, we redirect to login
+        console.error('Logout error:', e);
+      }
+
+      // Redirect to login page
+      window.location.href = '/';
+    }
+
+    // ============================================================
+    // RUN ON PAGE LOAD
+    // ============================================================
+    // This is called as soon as the page is done loading.
+    // It immediately tries to load the dashboard data.
+    // If the user isn't logged in, they'll be redirected.
+    loadDashboard();
+
+  </script>
+</body>
+</html>

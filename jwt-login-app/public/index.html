@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<!--
+  public/index.html — THE LOGIN PAGE
+  ===================================================
+  This is what users see first when they visit the app.
+  It contains:
+    - A login form (email + password)
+    - A register form (toggle between them)
+    - JavaScript that sends data to our Express server
+  ===================================================
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <!-- Makes the page look correct on mobile screens -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Secure Login</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+  <style>
+    /* =====================================================
+       CSS VARIABLES — Our design system "tokens"
+       Variables let us reuse colors/values everywhere
+       and change the whole theme in one place.
+    ===================================================== */
+    :root {
+      --bg-deep:      #0a0e1a;   /* Darkest background */
+      --bg-card:      #111827;   /* Card background */
+      --bg-input:     #1a2236;   /* Input field background */
+      --border:       #1e2d45;   /* Subtle border color */
+      --border-focus: #3b82f6;   /* Border when input is focused */
+      --accent:       #3b82f6;   /* Primary blue accent */
+      --accent-glow:  rgba(59, 130, 246, 0.15); /* Glow effect */
+      --accent-hover: #2563eb;   /* Darker blue on hover */
+      --text-primary: #e2e8f0;   /* Main text color */
+      --text-muted:   #64748b;   /* Secondary, less important text */
+      --success:      #10b981;   /* Green for success messages */
+      --error:        #ef4444;   /* Red for error messages */
+      --mono:         'JetBrains Mono', monospace;
+      --sans:         'Inter', sans-serif;
+    }
+
+    /* Reset default browser styles */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--sans);
+      background-color: var(--bg-deep);
+      color: var(--text-primary);
+      min-height: 100vh;
+      /* Flexbox centers the card both vertically and horizontally */
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      /* Subtle grid pattern background */
+      background-image:
+        linear-gradient(rgba(59,130,246,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(59,130,246,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+
+    /* The centered card container */
+    .auth-wrapper {
+      width: 100%;
+      max-width: 440px;
+      padding: 24px;
+    }
+
+    /* Top logo/brand area */
+    .brand {
+      text-align: center;
+      margin-bottom: 36px;
+    }
+
+    .brand-icon {
+      width: 52px;
+      height: 52px;
+      background: linear-gradient(135deg, #1d4ed8, #3b82f6);
+      border-radius: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      margin-bottom: 16px;
+      box-shadow: 0 0 30px rgba(59, 130, 246, 0.3);
+    }
+
+    .brand h1 {
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--text-primary);
+      letter-spacing: -0.3px;
+    }
+
+    .brand p {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 4px;
+      font-family: var(--mono);
+    }
+
+    /* The white (dark) card */
+    .auth-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 36px;
+      box-shadow: 0 25px 50px rgba(0, 0, 0, 0.4);
+    }
+
+    /* Tab buttons: "Sign In" / "Register" */
+    .tab-group {
+      display: flex;
+      background: var(--bg-input);
+      border-radius: 10px;
+      padding: 4px;
+      margin-bottom: 28px;
+      gap: 4px;
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 9px 12px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 500;
+      font-family: var(--sans);
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    /* The active tab gets a highlighted look */
+    .tab-btn.active {
+      background: var(--bg-card);
+      color: var(--text-primary);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+    }
+
+    /* Form section: either login or register form */
+    .form-section {
+      display: none; /* Hidden by default */
+    }
+
+    .form-section.active {
+      display: block; /* Shown when active */
+    }
+
+    .form-title {
+      font-size: 18px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .form-subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 24px;
+    }
+
+    /* Label above each input */
+    .field-group {
+      margin-bottom: 16px;
+    }
+
+    .field-group label {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+    }
+
+    /* Input field styling */
+    .field-group input {
+      width: 100%;
+      padding: 11px 14px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text-primary);
+      font-size: 14px;
+      font-family: var(--sans);
+      transition: border-color 0.2s, box-shadow 0.2s;
+      outline: none;
+    }
+
+    /* When user clicks into an input */
+    .field-group input:focus {
+      border-color: var(--border-focus);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    /* The submit button */
+    .btn-primary {
+      width: 100%;
+      padding: 12px;
+      background: var(--accent);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      font-family: var(--sans);
+      cursor: pointer;
+      margin-top: 8px;
+      transition: background 0.2s, transform 0.1s;
+      letter-spacing: 0.2px;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    /* Shrinks slightly when clicked — feels satisfying */
+    .btn-primary:active {
+      transform: scale(0.98);
+    }
+
+    /* While loading, disable the button */
+    .btn-primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    /* Alert box for success/error messages */
+    .alert {
+      padding: 12px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-bottom: 16px;
+      display: none; /* Hidden until we need it */
+      align-items: flex-start;
+      gap: 8px;
+      line-height: 1.5;
+    }
+
+    .alert.show {
+      display: flex; /* Show it */
+    }
+
+    .alert.success {
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.25);
+      color: var(--success);
+    }
+
+    .alert.error {
+      background: rgba(239, 68, 68, 0.1);
+      border: 1px solid rgba(239, 68, 68, 0.25);
+      color: var(--error);
+    }
+
+    /* Small demo hint at bottom */
+    .demo-hint {
+      margin-top: 20px;
+      padding: 12px 14px;
+      background: rgba(59, 130, 246, 0.06);
+      border: 1px solid rgba(59, 130, 246, 0.15);
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+      font-family: var(--mono);
+      line-height: 1.7;
+    }
+
+    .demo-hint strong {
+      color: var(--accent);
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="auth-wrapper">
+
+    <!-- Brand / Logo -->
+    <div class="brand">
+      <div class="brand-icon">🔐</div>
+      <h1>SecureApp</h1>
+      <p>JWT Authentication Demo</p>
+    </div>
+
+    <!-- Main Card -->
+    <div class="auth-card">
+
+      <!-- Tab Switcher: Sign In vs Register -->
+      <div class="tab-group">
+        <!-- onclick calls switchTab() function defined in JS below -->
+        <button class="tab-btn active" onclick="switchTab('login')">Sign In</button>
+        <button class="tab-btn" onclick="switchTab('register')">Register</button>
+      </div>
+
+      <!-- ============================
+           LOGIN FORM
+      ============================ -->
+      <div class="form-section active" id="login-section">
+        <h2 class="form-title">Welcome back</h2>
+        <p class="form-subtitle">Sign in to access your dashboard</p>
+
+        <!-- Alert box for messages (hidden initially) -->
+        <div class="alert" id="login-alert">
+          <span id="login-alert-icon">⚠️</span>
+          <span id="login-alert-msg"></span>
+        </div>
+
+        <!-- id="login-email" lets JavaScript find this input -->
+        <div class="field-group">
+          <label for="login-email">Email Address</label>
+          <input
+            type="email"
+            id="login-email"
+            placeholder="demo@example.com"
+            autocomplete="email"
+          />
+        </div>
+
+        <div class="field-group">
+          <label for="login-password">Password</label>
+          <input
+            type="password"
+            id="login-password"
+            placeholder="••••••••"
+            autocomplete="current-password"
+          />
+        </div>
+
+        <!-- onclick calls the loginUser() function below -->
+        <button class="btn-primary" id="login-btn" onclick="loginUser()">
+          Sign In
+        </button>
+
+        <!-- Demo credentials so you can test right away -->
+        <div class="demo-hint">
+          🧪 <strong>Demo account:</strong><br>
+          Email: <strong>demo@example.com</strong><br>
+          Password: <strong>password123</strong>
+        </div>
+      </div>
+
+      <!-- ============================
+           REGISTER FORM
+      ============================ -->
+      <div class="form-section" id="register-section">
+        <h2 class="form-title">Create account</h2>
+        <p class="form-subtitle">Join SecureApp today — it's free</p>
+
+        <div class="alert" id="register-alert">
+          <span id="register-alert-icon">⚠️</span>
+          <span id="register-alert-msg"></span>
+        </div>
+
+        <div class="field-group">
+          <label for="reg-name">Full Name</label>
+          <input type="text" id="reg-name" placeholder="Jane Doe" />
+        </div>
+
+        <div class="field-group">
+          <label for="reg-email">Email Address</label>
+          <input type="email" id="reg-email" placeholder="jane@example.com" />
+        </div>
+
+        <div class="field-group">
+          <label for="reg-password">Password</label>
+          <input type="password" id="reg-password" placeholder="Min. 6 characters" />
+        </div>
+
+        <button class="btn-primary" id="register-btn" onclick="registerUser()">
+          Create Account
+        </button>
+      </div>
+
+    </div><!-- /.auth-card -->
+  </div><!-- /.auth-wrapper -->
+
+
+  <!-- ================================================================
+       JAVASCRIPT — This makes the page interactive
+       
+       All logic for sending requests to the server lives here.
+       This code runs in the BROWSER, not on the server.
+  ================================================================ -->
+  <script>
+
+    // ============================================================
+    // switchTab() — Toggle between Login and Register forms
+    // ============================================================
+    function switchTab(tab) {
+      // Find all tab buttons and sections
+      const allTabs = document.querySelectorAll('.tab-btn');
+      const allSections = document.querySelectorAll('.form-section');
+
+      // Remove 'active' class from everything
+      allTabs.forEach(t => t.classList.remove('active'));
+      allSections.forEach(s => s.classList.remove('active'));
+
+      // Add 'active' to the clicked tab and the matching section
+      if (tab === 'login') {
+        allTabs[0].classList.add('active');
+        document.getElementById('login-section').classList.add('active');
+      } else {
+        allTabs[1].classList.add('active');
+        document.getElementById('register-section').classList.add('active');
+      }
+    }
+
+    // ============================================================
+    // showAlert() — Display a success or error message
+    // ============================================================
+    // Parameters:
+    //   formType = 'login' or 'register' (which form)
+    //   message  = the text to show
+    //   type     = 'success' or 'error' (color)
+    function showAlert(formType, message, type) {
+      const alertBox = document.getElementById(`${formType}-alert`);
+      const alertMsg = document.getElementById(`${formType}-alert-msg`);
+      const alertIcon = document.getElementById(`${formType}-alert-icon`);
+
+      // Set the message text
+      alertMsg.textContent = message;
+
+      // Set the emoji icon based on type
+      alertIcon.textContent = type === 'success' ? '✅' : '⚠️';
+
+      // Remove old classes, add new ones
+      alertBox.className = `alert show ${type}`;
+    }
+
+    // ============================================================
+    // loginUser() — Send login request to the server
+    // ============================================================
+    async function loginUser() {
+      // Step 1: Read values from the input fields
+      const email    = document.getElementById('login-email').value.trim();
+      const password = document.getElementById('login-password').value;
+      const btn      = document.getElementById('login-btn');
+
+      // Step 2: Basic client-side validation
+      if (!email || !password) {
+        showAlert('login', 'Please enter both email and password.', 'error');
+        return; // Stop here, don't send the request
+      }
+
+      // Step 3: Disable button and show loading state
+      btn.disabled = true;
+      btn.textContent = 'Signing in…';
+
+      // Step 4: Send the login request to the server
+      // ============================================================
+      // fetch() is the browser's built-in tool for making HTTP requests.
+      // It sends data to a URL and waits for a response.
+      //
+      // fetch(url, options):
+      //   method: 'POST'        — We're SENDING data (not just reading)
+      //   headers: {...}        — Tells server we're sending JSON
+      //   credentials: 'include' — Include cookies in the request
+      //   body: JSON.stringify() — Convert JS object to JSON string
+      // ============================================================
+      try {
+        const response = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'  // "I'm sending JSON!"
+          },
+          credentials: 'include',  // Needed to send/receive cookies
+          body: JSON.stringify({    // Convert object to JSON string
+            email: email,
+            password: password
+          })
+        });
+
+        // Step 5: Parse the JSON response from the server
+        // response.json() converts the JSON string back to a JS object
+        const data = await response.json();
+
+        // Step 6: Check if login was successful
+        if (data.success) {
+          showAlert('login', `${data.message} Redirecting…`, 'success');
+
+          // Step 7: Redirect to the dashboard after 1 second
+          setTimeout(() => {
+            window.location.href = '/dashboard';
+          }, 1000);
+
+        } else {
+          // Login failed — show the error message from server
+          showAlert('login', data.message, 'error');
+          btn.disabled = false;
+          btn.textContent = 'Sign In';
+        }
+
+      } catch (error) {
+        // Network error — server might be down
+        showAlert('login', 'Network error. Is the server running?', 'error');
+        btn.disabled = false;
+        btn.textContent = 'Sign In';
+      }
+    }
+
+    // ============================================================
+    // registerUser() — Send registration request to the server
+    // ============================================================
+    async function registerUser() {
+      const name     = document.getElementById('reg-name').value.trim();
+      const email    = document.getElementById('reg-email').value.trim();
+      const password = document.getElementById('reg-password').value;
+      const btn      = document.getElementById('register-btn');
+
+      // Validation
+      if (!name || !email || !password) {
+        showAlert('register', 'Please fill in all fields.', 'error');
+        return;
+      }
+
+      if (password.length < 6) {
+        showAlert('register', 'Password must be at least 6 characters.', 'error');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Creating account…';
+
+      try {
+        const response = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ name, email, password })
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+          showAlert('register', data.message, 'success');
+          // Switch to login tab after 1.5 seconds
+          setTimeout(() => {
+            switchTab('login');
+            document.getElementById('login-email').value = email;
+          }, 1500);
+        } else {
+          showAlert('register', data.message, 'error');
+        }
+
+      } catch (error) {
+        showAlert('register', 'Network error. Is the server running?', 'error');
+      }
+
+      btn.disabled = false;
+      btn.textContent = 'Create Account';
+    }
+
+    // ============================================================
+    // Allow pressing Enter to submit the login form
+    // ============================================================
+    // 'keydown' event fires when any key is pressed
+    document.addEventListener('keydown', function(event) {
+      if (event.key === 'Enter') {
+        // Check which section is active
+        if (document.getElementById('login-section').classList.contains('active')) {
+          loginUser();
+        } else {
+          registerUser();
+        }
+      }
+    });
+
+  </script>
+</body>
+</html>
